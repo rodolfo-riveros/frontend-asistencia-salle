@@ -2,13 +2,23 @@
 
 import * as React from "react"
 import { useParams, useSearchParams, useRouter } from "next/navigation"
-import { Target, FileText, LayoutList, Star, Quote, Loader2, Gamepad2, Play, RefreshCcw, Users, Sparkles } from "lucide-react"
+import { Target, FileText, LayoutList, Star, Quote, Loader2, Gamepad2, Play, RefreshCcw, Users, Sparkles, Pencil, Trash2, MoreHorizontal, Save } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Label } from "@/components/ui/label"
 import { toast } from "@/hooks/use-toast"
 import { api } from "@/lib/api"
 import { getInitials, cn } from "@/lib/utils"
@@ -91,6 +101,14 @@ function GradebookContent() {
   const [userName, setUserName] = React.useState("")
   const [isExporting, setIsExporting] = React.useState(false)
   const [isAnalyzing, setIsAnalyzing] = React.useState(false)
+
+  const [columnToDelete, setColumnToDelete] = React.useState<Column | null>(null)
+  const [isDeletingColumn, setIsDeletingColumn] = React.useState(false)
+  const [editingColumn, setEditingColumn] = React.useState<Column | null>(null)
+  const [editColName, setEditColName] = React.useState("")
+  const [editColWeight, setEditColWeight] = React.useState(0)
+  const [editColMaxPoints, setEditColMaxPoints] = React.useState(20)
+  const [isSavingColumn, setIsSavingColumn] = React.useState(false)
 
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -335,6 +353,79 @@ function GradebookContent() {
       await Promise.all(promises);
     } catch (e: any) {
       toast({ variant: "destructive", title: "Error de Sincronización", description: "No se pudo guardar la nota." })
+    }
+  }
+
+  const confirmDeleteColumn = async () => {
+    if (!columnToDelete) return
+    setIsDeletingColumn(true)
+    try {
+      const colId = columnToDelete.id
+      await api.delete(`/evaluaciones/${colId}`)
+
+      setColumns(prev => prev.filter(c => c.id !== colId))
+
+      setGrades(prev => {
+        const next: Record<string, Record<string, number>> = {}
+        Object.entries(prev).forEach(([sid, g]) => {
+          const copy = { ...g }
+          delete copy[colId]
+          next[sid] = copy
+        })
+        return next
+      })
+      setEvalDetails(prev => {
+        const next: Record<string, Record<string, any>> = {}
+        Object.entries(prev).forEach(([sid, d]) => {
+          const copy = { ...d }
+          delete copy[colId]
+          next[sid] = copy
+        })
+        return next
+      })
+      setComments(prev => {
+        const next: Record<string, Record<string, string>> = {}
+        Object.entries(prev).forEach(([sid, c]) => {
+          const copy = { ...c }
+          delete copy[colId]
+          next[sid] = copy
+        })
+        return next
+      })
+
+      setColumnToDelete(null)
+      toast({ title: "Instrumento Eliminado", description: "La evaluación y sus notas fueron retiradas del registro." })
+      await fetchFullGradebook()
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Error al eliminar", description: e.message })
+    } finally {
+      setIsDeletingColumn(false)
+    }
+  }
+
+  const openEditColumn = (col: Column) => {
+    setEditingColumn(col)
+    setEditColName(col.name)
+    setEditColWeight(col.instrumentWeight)
+    setEditColMaxPoints(col.maxPoints)
+  }
+
+  const saveColumnEdit = async () => {
+    if (!editingColumn) return
+    setIsSavingColumn(true)
+    try {
+      await api.patch(`/evaluaciones/${editingColumn.id}`, {
+        nombre: editColName,
+        peso_instrumento: editColWeight,
+        puntaje_maximo: editColMaxPoints,
+      })
+      setEditingColumn(null)
+      toast({ title: "Instrumento Actualizado", description: "Los cambios se guardaron correctamente." })
+      await fetchFullGradebook()
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Error al actualizar", description: e.message })
+    } finally {
+      setIsSavingColumn(false)
     }
   }
 
@@ -791,7 +882,27 @@ function GradebookContent() {
                         Alumno
                       </TableHead>
                       {columns.map(c => (
-                        <TableHead key={c.id} className="text-center font-black text-[10px] uppercase text-muted-foreground tracking-widest px-4 md:px-6 border-l min-w-[120px]">
+                        <TableHead key={c.id} className="relative text-center font-black text-[10px] uppercase text-muted-foreground tracking-widest px-4 md:px-6 border-l min-w-[120px]">
+                          <div className="absolute top-1 right-1">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  aria-label={`Opciones de ${c.name}`}
+                                  className="h-6 w-6 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground/60 hover:text-foreground transition-colors"
+                                >
+                                  <MoreHorizontal className="h-3.5 w-3.5" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-48">
+                                <DropdownMenuItem onSelect={() => openEditColumn(c)}>
+                                  <Pencil className="h-3.5 w-3.5" /> Editar instrumento
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50" onSelect={() => setColumnToDelete(c)}>
+                                  <Trash2 className="h-3.5 w-3.5" /> Eliminar instrumento
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                           <div className="flex items-center justify-center gap-1.5 mb-1">
                             <Badge variant="outline" className="border-primary/20 text-primary text-[8px] font-black">{isRecovery ? '-' : c.indicatorCode}</Badge>
                             {c.strategy === 'grupal' && <Users className="h-3 w-3 text-blue-400" />}
@@ -906,6 +1017,60 @@ function GradebookContent() {
         instruments={instruments} 
         handleGradeChange={handleGradeChange}
       />
+
+      <AlertDialog open={!!columnToDelete} onOpenChange={(o) => { if (!o) setColumnToDelete(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar instrumento de evaluación?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará <strong>{columnToDelete?.name}</strong> junto con todas las notas, grupos y configuración asociadas. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeletingColumn}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={(e) => { e.preventDefault(); confirmDeleteColumn(); }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={isDeletingColumn}
+            >
+              {isDeletingColumn ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!editingColumn} onOpenChange={(o) => { if (!o) setEditingColumn(null) }}>
+        <DialogContent className="sm:max-w-md rounded-3xl">
+          <DialogHeader>
+            <DialogTitle>Editar Instrumento</DialogTitle>
+            <DialogDescription>Modifica los datos de la evaluación en el registro auxiliar.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Nombre de la Actividad</Label>
+              <Input value={editColName} onChange={e => setEditColName(e.target.value)} placeholder="Ej. Exposición de Proyectos" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Peso %</Label>
+                <Input type="number" value={editColWeight || ""} onChange={e => setEditColWeight(parseInt(e.target.value) || 0)} />
+              </div>
+              <div className="space-y-2">
+                <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Puntaje Máximo</Label>
+                <Input type="number" value={editColMaxPoints} onChange={e => setEditColMaxPoints(parseInt(e.target.value) || 20)} disabled={editingColumn?.type !== 'manual'} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingColumn(null)} disabled={isSavingColumn}>Cancelar</Button>
+            <Button onClick={saveColumnEdit} disabled={isSavingColumn || !editColName.trim()} className="bg-primary text-white gap-2">
+              {isSavingColumn ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Guardar Cambios
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
