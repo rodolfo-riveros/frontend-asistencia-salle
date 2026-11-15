@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { LayoutDashboard, Users, GraduationCap, BookOpen, UserRound, ClipboardList, Search, LogOut, Loader2, CalendarDays, AlertTriangle, KeyRound } from "lucide-react"
+import { LayoutDashboard, Users, GraduationCap, BookOpen, UserRound, ClipboardList, Search, LogOut, Loader2, CalendarDays, AlertTriangle, KeyRound, ChevronDown } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { NavUser } from "@/components/layout/nav-user"
@@ -116,12 +117,33 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <span className="font-extrabold text-xl uppercase tracking-tight hidden sm:inline-block">La Salle Urubamba</span>
         </Link>
         <div className="flex items-center gap-6">
-          <div className="hidden sm:flex items-center gap-3">
-            <div className="text-right flex flex-col"><span className="text-sm font-black leading-tight">{userData?.name}</span><span className="text-[10px] text-white/80 font-bold uppercase tracking-widest">{userData?.isTransversal ? "Docente Transversal" : "Docente de Especialidad"}</span></div>
-            <Avatar className="h-10 w-10 border-2 border-white/20"><AvatarFallback className="bg-white/10 text-white font-bold">{userData?.initials}</AvatarFallback></Avatar>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="flex items-center gap-3 rounded-xl px-2 py-1 hover:bg-white/10 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/40" aria-label="Mi perfil">
+                <div className="text-right hidden sm:flex flex-col"><span className="text-sm font-black leading-tight">{userData?.name}</span><span className="text-[10px] text-white/80 font-bold uppercase tracking-widest">{userData?.isTransversal ? "Docente Transversal" : "Docente de Especialidad"}</span></div>
+                <Avatar className="h-10 w-10 border-2 border-white/20"><AvatarFallback className="bg-white/10 text-white font-bold">{userData?.initials}</AvatarFallback></Avatar>
+                <ChevronDown className="h-4 w-4 text-white/60" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64 rounded-lg shadow-xl">
+              <DropdownMenuLabel className="font-normal">
+                <div className="flex flex-col">
+                  <span className="truncate font-bold">{userData?.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{userData?.email}</span>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setPasswordOpen(true)} className="cursor-pointer font-bold">
+                <KeyRound className="mr-2 h-4 w-4" />
+                Cambiar Contraseña
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer font-bold text-destructive focus:text-destructive">
+                <LogOut className="mr-2 h-4 w-4" />
+                Cerrar Sesión
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <ThemeToggle />
-          <Button variant="ghost" size="icon" title="Cambiar contraseña" aria-label="Cambiar contraseña" className="rounded-full h-11 w-11 text-white/70 hover:text-white hover:bg-white/10" onClick={() => setPasswordOpen(true)}><KeyRound className="h-5 w-5" /></Button>
           <Button variant="ghost" size="icon" title="Cerrar sesión" aria-label="Cerrar sesión" className="rounded-full h-11 w-11 text-white/70 hover:text-white hover:bg-white/10" onClick={handleLogout}><LogOut className="h-5 w-5" /></Button>
         </div>
       </header>
