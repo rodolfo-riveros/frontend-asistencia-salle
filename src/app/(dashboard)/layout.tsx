@@ -4,7 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { LayoutDashboard, Users, GraduationCap, BookOpen, UserRound, ClipboardList, Search, LogOut, Loader2, CalendarDays, AlertTriangle } from "lucide-react"
+import { LayoutDashboard, Users, GraduationCap, BookOpen, UserRound, ClipboardList, Search, LogOut, Loader2, CalendarDays, AlertTriangle, KeyRound } from "lucide-react"
+import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { NavUser } from "@/components/layout/nav-user"
 import { Button } from "@/components/ui/button"
@@ -28,6 +29,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter()
   const [userData, setUserData] = React.useState<any>(null)
   const [isLoading, setIsLoading] = React.useState(true)
+  const [passwordOpen, setPasswordOpen] = React.useState(false)
 
   React.useEffect(() => {
     const fetchUser = async () => {
@@ -119,9 +121,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Avatar className="h-10 w-10 border-2 border-white/20"><AvatarFallback className="bg-white/10 text-white font-bold">{userData?.initials}</AvatarFallback></Avatar>
           </div>
           <ThemeToggle />
-          <Button variant="ghost" size="icon" className="rounded-full h-11 w-11 text-white/70 hover:text-white hover:bg-white/10" onClick={handleLogout}><LogOut className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="icon" title="Cambiar contraseña" aria-label="Cambiar contraseña" className="rounded-full h-11 w-11 text-white/70 hover:text-white hover:bg-white/10" onClick={() => setPasswordOpen(true)}><KeyRound className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="icon" title="Cerrar sesión" aria-label="Cerrar sesión" className="rounded-full h-11 w-11 text-white/70 hover:text-white hover:bg-white/10" onClick={handleLogout}><LogOut className="h-5 w-5" /></Button>
         </div>
       </header>
+      <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} email={userData?.email || ""} />
       <main className="flex-grow p-4 md:p-12 max-w-7xl mx-auto w-full">{children}</main>
       <Footer />
     </div>

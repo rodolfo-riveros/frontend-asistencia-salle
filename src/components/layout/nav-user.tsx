@@ -1,8 +1,10 @@
 
 "use client"
 
+import * as React from "react"
 import {
   ChevronsUpDown,
+  KeyRound,
   LogOut,
   User
 } from "lucide-react"
@@ -20,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -41,6 +44,7 @@ export function NavUser({
   onLogout: () => void
 }) {
   const { isMobile } = useSidebar()
+  const [passwordOpen, setPasswordOpen] = React.useState(false)
 
   return (
     <SidebarMenu>
@@ -87,7 +91,14 @@ export function NavUser({
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem 
+            <DropdownMenuItem
+              onSelect={() => setPasswordOpen(true)}
+              className="cursor-pointer font-bold"
+            >
+              <KeyRound className="mr-2 h-4 w-4" />
+              Cambiar Contraseña
+            </DropdownMenuItem>
+            <DropdownMenuItem
               onClick={onLogout}
               className="text-destructive focus:text-destructive focus:bg-red-50 cursor-pointer font-bold"
             >
@@ -96,6 +107,7 @@ export function NavUser({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} email={user.email} />
       </SidebarMenuItem>
     </SidebarMenu>
   )
