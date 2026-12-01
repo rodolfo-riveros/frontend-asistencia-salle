@@ -33,6 +33,7 @@ import { aiAcademicInsights, type AcademicInsightsInput, type AcademicInsightsOu
 import { GradebookHeader } from "@/components/grades/GradebookHeader"
 import { GradebookToolbar } from "@/components/grades/GradebookToolbar"
 import { ConfigWizard } from "@/components/grades/ConfigWizard"
+import { WeightSummary, computeWeights } from "@/components/grades/WeightSummary"
 import { EvaluationModal } from "@/components/grades/EvaluationModal"
 
 type InstrumentType = 'manual' | 'cotejo' | 'rubrica' | 'escala' | 'anecdotario' | 'quizz'
@@ -848,6 +849,7 @@ function GradebookContent() {
   }
 
   const filtered = students.filter(s => s.nombre.toLowerCase().includes(searchTerm.toLowerCase()))
+  const effectiveWeights = React.useMemo(() => computeWeights(columns, indicators).effectiveById, [columns, indicators])
 
   if (isLoading && students.length === 0) {
     return (
@@ -868,6 +870,8 @@ function GradebookContent() {
         isExporting={isExporting}
         isAnalyzing={isAnalyzing}
       />
+
+      {!isRecovery && <WeightSummary columns={columns} indicators={indicators} />}
 
       <Card className="border-none shadow-2xl overflow-hidden bg-card rounded-2xl md:rounded-[2.5rem]">
         <GradebookToolbar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
@@ -916,6 +920,15 @@ function GradebookContent() {
                               >
                                 <Play className="h-3 w-3" />
                               </button>
+                            )}
+                          </div>
+                          <div
+                            className="mt-1 text-[9px] font-bold normal-case tracking-normal text-muted-foreground"
+                            title={isRecovery ? undefined : `Peso del instrumento dentro de ${c.indicatorCode}: ${c.instrumentWeight}%. Peso del indicador: ${c.indicatorWeight}%. Peso real en el promedio final: ${Math.round((effectiveWeights[c.id] ?? 0) * 10) / 10}%.`}
+                          >
+                            Peso {c.instrumentWeight}%
+                            {!isRecovery && (
+                              <> · <span className="text-primary">{Math.round((effectiveWeights[c.id] ?? 0) * 10) / 10}% del prom.</span></>
                             )}
                           </div>
                         </TableHead>
