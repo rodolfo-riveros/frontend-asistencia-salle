@@ -19,6 +19,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/hooks/use-toast"
 import { api } from "@/lib/api"
 import { getInitials, cn } from "@/lib/utils"
@@ -110,6 +111,11 @@ function GradebookContent() {
   const [editColWeight, setEditColWeight] = React.useState(0)
   const [editColMaxPoints, setEditColMaxPoints] = React.useState(20)
   const [isSavingColumn, setIsSavingColumn] = React.useState(false)
+  // Indicador de logro del instrumento en edición ("" = sin indicador, "__new__" = crear uno nuevo)
+  const [editIndId, setEditIndId] = React.useState("")
+  const [editIndCode, setEditIndCode] = React.useState("")
+  const [editIndDesc, setEditIndDesc] = React.useState("")
+  const [editIndWeight, setEditIndWeight] = React.useState(0)
 
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -409,17 +415,55 @@ function GradebookContent() {
     setEditColName(col.name)
     setEditColWeight(col.instrumentWeight)
     setEditColMaxPoints(col.maxPoints)
+    const ind = indicators.find((i: any) => i.id === col.indicatorId)
+    selectEditIndicator(ind ? ind.id : (indicators.length ? "" : "__new__"))
   }
+
+  const selectEditIndicator = (value: string) => {
+    setEditIndId(value)
+    const ind = indicators.find((i: any) => i.id === value)
+    setEditIndCode(ind?.codigo ?? "")
+    setEditIndDesc(ind?.descripcion ?? "")
+    setEditIndWeight(Number(ind?.peso_porcentaje ?? 0))
+  }
+
+  const editIndicatorUsage = editIndId && editIndId !== "__new__"
+    ? columns.filter(c => c.indicatorId === editIndId && c.id !== editingColumn?.id).length
+    : 0
+
+  const indicatorFormInvalid = !isRecovery && editIndId !== "" && (!editIndCode.trim() || !editIndDesc.trim() || editIndWeight < 0 || editIndWeight > 100)
 
   const saveColumnEdit = async () => {
     if (!editingColumn) return
     setIsSavingColumn(true)
     try {
-      await api.patch(`/evaluaciones/${editingColumn.id}`, {
+      let indicadorId: string | undefined
+      if (!isRecovery && editIndId === "__new__") {
+        const created: any = await api.post('/evaluaciones/indicadores/', {
+          unidad_id: params.id,
+          periodo_id: periodoId,
+          codigo: editIndCode.trim(),
+          descripcion: editIndDesc.trim(),
+          peso_porcentaje: editIndWeight,
+        })
+        indicadorId = created.id
+      } else if (!isRecovery && editIndId) {
+        const original = indicators.find((i: any) => i.id === editIndId)
+        const indPatch: Record<string, unknown> = {}
+        if (editIndCode.trim() !== original?.codigo) indPatch.codigo = editIndCode.trim()
+        if (editIndDesc.trim() !== original?.descripcion) indPatch.descripcion = editIndDesc.trim()
+        if (editIndWeight !== Number(original?.peso_porcentaje)) indPatch.peso_porcentaje = editIndWeight
+        if (Object.keys(indPatch).length) await api.patch(`/evaluaciones/indicadores/${editIndId}`, indPatch)
+        indicadorId = editIndId
+      }
+
+      const evalPatch: Record<string, unknown> = {
         nombre: editColName,
         peso_instrumento: editColWeight,
         puntaje_maximo: editColMaxPoints,
-      })
+      }
+      if (indicadorId && indicadorId !== editingColumn.indicatorId) evalPatch.indicador_id = indicadorId
+      await api.patch(`/evaluaciones/${editingColumn.id}`, evalPatch)
       setEditingColumn(null)
       toast({ title: "Instrumento Actualizado", description: "Los cambios se guardaron correctamente." })
       await fetchFullGradebook()
@@ -1054,7 +1098,7 @@ function GradebookContent() {
       </AlertDialog>
 
       <Dialog open={!!editingColumn} onOpenChange={(o) => { if (!o) setEditingColumn(null) }}>
-        <DialogContent className="sm:max-w-md rounded-3xl">
+        <DialogContent className="sm:max-w-lg rounded-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Editar Instrumento</DialogTitle>
             <DialogDescription>Modifica los datos de la evaluación en el registro auxiliar.</DialogDescription>
@@ -1074,10 +1118,55 @@ function GradebookContent() {
                 <Input type="number" value={editColMaxPoints} onChange={e => setEditColMaxPoints(parseInt(e.target.value) || 20)} disabled={editingColumn?.type !== 'manual'} />
               </div>
             </div>
+
+            {!isRecovery && (
+              <div className="space-y-3 rounded-2xl border border-border bg-muted/40 p-4">
+                <Label className="font-black text-[10px] uppercase tracking-widest text-primary flex items-center gap-1.5">
+                  <Target className="h-3.5 w-3.5" /> Indicador de logro
+                </Label>
+                <select
+                  value={editIndId}
+                  onChange={e => selectEditIndicator(e.target.value)}
+                  className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {!editingColumn?.indicatorId && <option value="">— Sin indicador asignado —</option>}
+                  {indicators.map((ind: any) => (
+                    <option key={ind.id} value={ind.id}>{ind.codigo} ({ind.peso_porcentaje}%) — {ind.descripcion}</option>
+                  ))}
+                  <option value="__new__">+ Crear nuevo indicador</option>
+                </select>
+
+                {editIndId === "" ? (
+                  <p className="text-[11px] text-amber-700 font-bold">Este instrumento no tiene indicador: no cuenta en el promedio por indicadores. Elige uno o crea uno nuevo.</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Código</Label>
+                        <Input value={editIndCode} maxLength={20} onChange={e => setEditIndCode(e.target.value)} placeholder="Ej: C5.I4" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Peso del indicador %</Label>
+                        <Input type="number" min={0} max={100} value={editIndWeight || ""} onChange={e => setEditIndWeight(parseInt(e.target.value) || 0)} />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Logro de aprendizaje</Label>
+                      <Textarea value={editIndDesc} onChange={e => setEditIndDesc(e.target.value)} placeholder="Describe el resultado esperado..." className="min-h-[70px] text-sm" />
+                    </div>
+                    {editIndicatorUsage > 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Los cambios del indicador también se aplican a {editIndicatorUsage} instrumento{editIndicatorUsage > 1 ? "s" : ""} más que lo usa{editIndicatorUsage > 1 ? "n" : ""}.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingColumn(null)} disabled={isSavingColumn}>Cancelar</Button>
-            <Button onClick={saveColumnEdit} disabled={isSavingColumn || !editColName.trim()} className="bg-primary text-white gap-2">
+            <Button onClick={saveColumnEdit} disabled={isSavingColumn || !editColName.trim() || indicatorFormInvalid} className="bg-primary text-white gap-2">
               {isSavingColumn ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Guardar Cambios
             </Button>
