@@ -101,6 +101,37 @@ export const reportCheat = mutation({
   },
 });
 
+const MAX_CHEAT_EVENTS = 50;
+
+/**
+ * Registra un incidente anti-plagio (pérdida de foco, minimizar, salir de
+ * pantalla completa, intento de copiar, etc.) y lo acumula en el participante.
+ */
+export const logCheatEvent = mutation({
+  args: {
+    participantId: v.string(),
+    type:          v.string(),
+    questionIndex: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("participants", args.participantId);
+    if (!id) return;
+    const participant = await ctx.db.get(id);
+    if (!participant) return;
+
+    const events = [
+      ...(participant.cheatEvents ?? []),
+      { type: args.type.slice(0, 20), questionIndex: args.questionIndex, at: Date.now() },
+    ].slice(-MAX_CHEAT_EVENTS);
+
+    await ctx.db.patch(id, {
+      isCheating:  true,
+      cheatCount:  (participant.cheatCount ?? 0) + 1,
+      cheatEvents: events,
+    });
+  },
+});
+
 export const submitAnswer = mutation({
   args: {
     roomCode:       v.string(),

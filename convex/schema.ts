@@ -31,7 +31,15 @@ export default defineSchema({
     avatar:      v.string(), // Nombre del personaje (Maestro Jedi, etc.)
     programa:    v.optional(v.string()), // Nombre de la carrera
     semestre:    v.optional(v.string()), // Semestre actual
-    isCheating:  v.boolean(), 
+    isCheating:  v.boolean(), // Fuera del examen en este momento (en vivo)
+    cheatCount:  v.optional(v.number()), // Total de incidentes acumulados
+    cheatEvents: v.optional(v.array(
+      v.object({
+        type:          v.string(), // blur | hidden | resize | fullscreen | copy
+        questionIndex: v.number(),
+        at:            v.number(),
+      })
+    )),
     answers:     v.array(
       v.object({
         questionIndex: v.number(),

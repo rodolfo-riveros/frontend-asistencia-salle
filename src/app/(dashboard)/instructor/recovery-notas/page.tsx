@@ -30,6 +30,7 @@ import { api as convexApi } from "@convex/_generated/api"
 import * as XLSX from "xlsx"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { IncidentCountBadge } from "@/components/quiz/exam-guard"
 
 const AVATARS = [
   "Cazador Nocturno", "Guardián de Hierro", "Explorador Salle",
@@ -826,6 +827,7 @@ function RecoveryNotasContent() {
                     return (
                       <Card key={p._id} className={cn("flex flex-col items-center gap-3 p-4 rounded-[2rem] border-4 transition-all group relative bg-card shadow-xl",
                         p.isCheating ? "border-red-500 animate-pulse bg-red-50" : answered ? "border-emerald-400 bg-emerald-50/50" : "border-transparent")}>
+                        <IncidentCountBadge participant={p} />
                         {p.isCheating && (
                           <div className="absolute -top-2 -right-2 flex items-center gap-1 bg-red-600 text-white px-2 py-1 rounded-lg z-20 shadow-2xl border-2 border-white">
                             <AlertTriangle className="h-3 w-3" />

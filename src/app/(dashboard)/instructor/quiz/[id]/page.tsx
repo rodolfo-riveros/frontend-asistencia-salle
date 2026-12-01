@@ -22,6 +22,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import confetti from "canvas-confetti"
+import { IncidentCountBadge } from "@/components/quiz/exam-guard"
 
 export default function InstructorQuizPage() {
   const params = useParams()
@@ -593,6 +594,7 @@ export default function InstructorQuizPage() {
                     "flex flex-col items-center gap-3 p-4 rounded-[2rem] border-4 transition-all group relative bg-card shadow-xl",
                     p.isCheating ? "border-red-500 animate-pulse bg-red-50" : "border-transparent hover:border-yellow-400/30"
                   )}>
+                    <IncidentCountBadge participant={p} />
                     {p.isCheating && (
                       <div className="absolute -top-2 -right-2 flex items-center gap-1 bg-red-600 text-white px-2 py-1 rounded-lg z-20 shadow-2xl border-2 border-white">
                         <AlertTriangle className="h-3 w-3" />

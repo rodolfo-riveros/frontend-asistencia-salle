@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge"
 import { cn, getInitials } from "@/lib/utils"
 import confetti from "canvas-confetti"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { ExamWatermark, GuardedText, INCIDENT_LABELS, useExamProctoring } from "@/components/quiz/exam-guard"
+import { Maximize } from "lucide-react"
 
 export default function StudentGameRoomPage() {
   const params = useParams()
@@ -23,7 +25,6 @@ export default function StudentGameRoomPage() {
 
   const room = useQuery(convexApi.rooms.getRoom, { roomCode: (params.roomId as string).toUpperCase() })
   const submitAnswer = useMutation(convexApi.rooms.submitAnswer)
-  const reportCheat = useMutation(convexApi.rooms.reportCheat)
 
   const myData = React.useMemo(() => {
     if (!room?.participants || !participantId) return null
@@ -59,14 +60,22 @@ export default function StudentGameRoomPage() {
     }
   }, [currentQuestionIndex, !!currentQ, myData?.answers?.length])
 
-  // Detección de fraude por cambio de pestaña
+  // Anti-plagio: foco, minimizar, apps flotantes, pantalla completa y copiado
+  const examActive = room?.status === 'active' && !isQuizFinished
+  const { fullscreenSupported, isFullscreen, enterFullscreen, lastIncident, localCount } = useExamProctoring({
+    enabled: examActive,
+    participantId,
+    questionIndex: currentQuestionIndex,
+  })
+  const [showIncident, setShowIncident] = React.useState(false)
   React.useEffect(() => {
-    const handleVisibilityChange = () => { 
-      if (participantId) reportCheat({ participantId, isCheating: document.visibilityState === 'hidden' }) 
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange)
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange)
-  }, [participantId, reportCheat])
+    if (!lastIncident) return
+    setShowIncident(true)
+    const t = setTimeout(() => setShowIncident(false), 6000)
+    return () => clearTimeout(t)
+  }, [lastIncident])
+  const totalIncidents = Math.max(myData?.cheatCount ?? 0, localCount)
+  const mustReenterFullscreen = examActive && fullscreenSupported && !isFullscreen
 
   // CRONÓMETRO BLINDADO: Se sincroniza únicamente con el índice oficial
   React.useEffect(() => {
@@ -123,7 +132,19 @@ export default function StudentGameRoomPage() {
   const incorrectsCount = (myData?.answers?.length || 0) - correctsCount;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fa] p-4 flex flex-col justify-between font-body">
+    <div
+      className={cn("min-h-screen bg-[#f8f9fa] p-4 flex flex-col justify-between font-body", examActive && "select-none")}
+      style={examActive ? { WebkitTouchCallout: "none", WebkitUserSelect: "none" } : undefined}
+    >
+      {examActive && showIncident && lastIncident && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-xl bg-red-600 text-white rounded-2xl shadow-2xl px-5 py-4 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+          <div className="text-xs font-bold leading-snug">
+            <p className="uppercase font-black tracking-wider">Incidente registrado ({totalIncidents})</p>
+            <p className="opacity-90">{INCIDENT_LABELS[lastIncident.type]}. El docente fue notificado. Mantente en el examen sin abrir otras apps ni asistentes.</p>
+          </div>
+        </div>
+      )}
       <div className="absolute top-0 left-0 w-full h-2 bg-slate-200">
         <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${((currentQuestionIndex + (hasAnswered ? 1 : 0)) / (room.questions?.length || 1)) * 100}%` }} />
       </div>
@@ -159,6 +180,15 @@ export default function StudentGameRoomPage() {
              {myData && <Avatar className="h-32 w-32 mx-auto border-4 border-white shadow-xl mb-6"><AvatarImage src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(myData.avatar)}`} /><AvatarFallback className="text-3xl font-black">{getInitials(myData.name)}</AvatarFallback></Avatar>}
              <h3 className="text-3xl md:text-5xl font-black text-foreground uppercase italic tracking-tighter">{room.configId === "RECOVERY" ? "¡Recuperando!" : "¡En Arena!"}</h3>
              <p className="text-muted-foreground text-[10px] font-black uppercase tracking-[0.4em]">{room.configId === "RECOVERY" ? "Espera que el docente inicie la recuperación." : "Espera el ascenso técnico del docente."}</p>
+             <div className="max-w-md mx-auto bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 text-left space-y-3">
+               <p className="text-[11px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Modo examen supervisado</p>
+               <p className="text-xs text-amber-900 leading-snug">Durante el examen se registra y se notifica al docente si sales de la pantalla, minimizas, abres apps o ventanas flotantes, usas asistentes (Siri, Gemini, etc.) o intentas copiar.</p>
+               {fullscreenSupported && (
+                 <Button onClick={enterFullscreen} disabled={isFullscreen} className="w-full rounded-xl font-black uppercase text-xs gap-2">
+                   <Maximize className="h-4 w-4" /> {isFullscreen ? "Pantalla completa activada" : "Activar pantalla completa"}
+                 </Button>
+               )}
+             </div>
           </div>
         ) : (room.status === 'active' && !isQuizFinished) ? (
           <div className="w-full space-y-10 px-4">
@@ -168,21 +198,31 @@ export default function StudentGameRoomPage() {
                 <h3 className="text-4xl font-black uppercase italic text-foreground">{lastAnswerCorrect ? "¡LOGRADO!" : "¡SIGUE ASÍ!"}</h3>
                 <div className="flex flex-col items-center gap-3"><p className="text-muted-foreground text-[10px] font-black uppercase tracking-[0.4em]">Espera el siguiente reto...</p><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
               </div>
+            ) : mustReenterFullscreen ? (
+              <div className="text-center p-10 md:p-16 bg-card rounded-[3rem] border-b-[8px] border-red-500 shadow-2xl space-y-6">
+                <AlertTriangle className="h-16 w-16 text-red-500 mx-auto" />
+                <h3 className="text-2xl md:text-3xl font-black uppercase italic text-foreground">Vuelve a pantalla completa</h3>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">La pregunta está oculta hasta que vuelvas al modo examen. El tiempo sigue corriendo ({timeLeft}s).</p>
+                <Button onClick={enterFullscreen} className="h-14 px-8 rounded-2xl font-black uppercase gap-2"><Maximize className="h-5 w-5" /> Continuar el examen</Button>
+              </div>
             ) : (
-              <>
+              <div className="relative">
+                <ExamWatermark name={myData?.name} />
+                <div className="relative z-10 space-y-10">
                 <div className="text-center space-y-6">
                    <div className={cn("inline-flex items-center gap-2 px-6 py-2 rounded-full border-2 font-black text-sm", timeLeft <= 5 ? "bg-red-50 border-red-500 text-red-600 animate-pulse" : "bg-card border-border text-muted-foreground")}><Clock className="h-4 w-4" /> {timeLeft}s</div>
-                   <h1 className="text-xl md:text-2xl font-black text-foreground uppercase italic max-w-3xl mx-auto">{currentQ?.text}</h1>
+                   <h1 className="text-xl md:text-2xl font-black text-foreground uppercase italic max-w-3xl mx-auto relative"><GuardedText text={currentQ?.text ?? ""} /></h1>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-4xl mx-auto">
                   {currentQ?.options.map((opt: string, i: number) => (
                     <Button key={i} disabled={hasAnswered} onClick={() => handleAnswer(i)} variant="outline" className={cn("min-h-[100px] rounded-3xl border-2 px-8 py-6 flex items-center justify-start text-left whitespace-normal focus-visible:ring-0 focus-visible:ring-offset-0", hasAnswered && selectedOptionIndex === i && (lastAnswerCorrect ? "border-emerald-500 bg-emerald-50" : "border-red-500 bg-red-50"))}>
                       <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border-2 font-black text-xs mr-5", hasAnswered && selectedOptionIndex === i ? (lastAnswerCorrect ? "bg-emerald-500 text-white" : "bg-red-500 text-white") : "bg-muted text-slate-300")}>{String.fromCharCode(65 + i)}</div>
-                      <span className="flex-1 font-black text-foreground/90 leading-tight">{opt}</span>
+                      <span className="flex-1 font-black text-foreground/90 leading-tight relative"><GuardedText text={opt} short /></span>
                     </Button>
                   ))}
                 </div>
-              </>
+                </div>
+              </div>
             )}
           </div>
         ) : (
